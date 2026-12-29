@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: vet / test / build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+          cache: true
+      - name: gofmt check
+        run: |
+          $unformatted = gofmt -l -e .
+          if ($unformatted) { Write-Error "gofmt needed:`n$unformatted"; exit 1 }
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        run: go test ./...
+      - name: build collector and tray
+        run: |
+          $env:CGO_ENABLED = '0'
+          go build -trimpath -ldflags "-s -w" -o dist/basalt-cost.exe .
+          go build -trimpath -ldflags "-s -w" -o dist/basalt-tray.exe ./tray
+      - name: cross-compile collector (linux/darwin)
+        run: |
+          $env:CGO_ENABLED = '0'
+          $env:GOOS = 'linux'
+          go build -trimpath -ldflags "-s -w" -o /dev/null .
+          $env:GOOS = 'darwin'
+          go build -trimpath -ldflags "-s -w" -o /dev/null .
