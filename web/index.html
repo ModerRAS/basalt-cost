@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basalt Token 与功耗成本</title>
+<style>
+  :root{color-scheme:dark;--bg:#0b1220;--panel:#101a2e;--panel2:#0e1728;--line:#1e2a42;--line2:#263450;--text:#e6ecf5;--muted:#8b98ad;--faint:#5c6b82;--teal:#2fbfa8;--amber:#e8a83e;--cache:#8494b3;--violet:#a78bfa;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.55}
+  .wrap{max-width:1280px;margin:0 auto;padding:24px 20px 40px}
+  header.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px 24px;border-bottom:1px solid var(--line);padding-bottom:16px}
+  h1{font-size:22px;font-weight:650;margin:0;letter-spacing:.02em}
+  .sub{color:var(--muted);font-size:13px}
+  .meta{margin-left:auto;text-align:right;color:var(--muted);font-size:13px}
+  .meta b{color:var(--text);font-weight:600}
+  .num{font-family:ui-monospace,"Cascadia Mono",Consolas,"SF Mono",monospace;font-variant-numeric:tabular-nums}
+  #errorBanner{display:none;margin-top:14px;border:1px solid #6b3a2a;background:#2a1512;color:#f0b8a0;border-radius:8px;padding:10px 14px;font-size:13px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin-top:18px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .kpi .label{color:var(--muted);font-size:12px;letter-spacing:.04em}
+  .kpi .value{font-size:21px;font-weight:650;margin-top:4px;word-break:break-all}
+  .kpi .sub2{color:var(--faint);font-size:12px;margin-top:2px}
+  .kpi.accent-teal .value{color:var(--teal)}
+  .kpi.accent-amber .value{color:var(--amber)}
+  section{margin-top:26px}
+  h2{font-size:16px;font-weight:650;margin:0 0 4px}
+  .hint{color:var(--muted);font-size:12.5px;margin:0 0 10px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .card h3{margin:0 0 2px;font-size:14px;font-weight:650}
+  .card .hint{margin-bottom:8px}
+  .chart{width:100%;overflow-x:auto}
+  .chart svg{display:block;width:100%;height:auto}
+  .unitSwitch{display:flex;align-items:center;gap:8px}
+  .unitSwitch .lbl{color:var(--muted);font-size:13px}
+  .seg{display:flex;border:1px solid var(--line2);border-radius:999px;overflow:hidden}
+  .seg button{background:transparent;border:0;color:var(--muted);padding:5px 13px;font-size:13px;cursor:pointer}
+  .seg button.active{background:var(--teal);color:#06281f;font-weight:650}
+  .legend{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}
+  .legend button{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid var(--line2);color:var(--text);border-radius:999px;padding:4px 11px;font-size:12.5px;cursor:pointer}
+  .legend button .sw{width:10px;height:10px;border-radius:2px;display:inline-block}
+  .legend button.off{opacity:.38}
+  .legend button.off .sw{background:var(--faint) !important}
+  .legend .static{border:1px solid var(--line2);border-radius:999px;padding:4px 11px;font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+  .static .sw{width:10px;height:10px;border-radius:2px;display:inline-block}
+  .empty{border:1px dashed var(--line2);border-radius:8px;color:var(--muted);padding:26px 12px;text-align:center;font-size:13px}
+  .priceGroups{display:flex;flex-wrap:wrap;gap:14px}
+  .priceGroup{flex:1 1 240px;max-width:400px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .priceGroup h3{margin:0 0 4px;font-size:14px;font-weight:650}
+  .priceGroup .hint{margin-bottom:10px}
+  .priceField{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .priceField:last-of-type{margin-bottom:0}
+  .priceField label{flex:0 0 auto;color:var(--muted);font-size:13px}
+  .priceField input{flex:1 1 auto;min-width:0;background:var(--panel2);border:1px solid var(--line2);color:var(--text);border-radius:7px;padding:6px 9px;font-size:13px;font-family:ui-monospace,Consolas,monospace}
+  .priceField .unit{flex:0 0 auto;color:var(--faint);font-size:12.5px}
+  .priceActions{display:flex;align-items:center;gap:12px;margin-top:14px}
+  .priceActions button{background:var(--teal);border:0;color:#06281f;font-weight:650;border-radius:7px;padding:7px 18px;font-size:13.5px;cursor:pointer}
+  #priceStatus{color:var(--muted);font-size:13px}
+  #priceStatus.err{color:#f0b8a0}
+  .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
+  .toolbar label{color:var(--muted);font-size:13px}
+  .toolbar input[type=date]{background:var(--panel2);border:1px solid var(--line2);color:var(--text);border-radius:7px;padding:6px 9px;font-size:13px}
+  .toolbar button{background:transparent;border:1px solid var(--line2);color:var(--text);border-radius:7px;padding:6px 12px;font-size:13px;cursor:pointer}
+  .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+  table{border-collapse:collapse;width:100%;font-size:13px;min-width:900px}
+  th,td{padding:8px 11px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  th:first-child,td:first-child{position:sticky;left:0;z-index:1;background:var(--panel)}
+  thead th:first-child{z-index:2;background:var(--panel2)}
+  thead th{background:var(--panel2);color:var(--muted);font-weight:600;position:sticky;top:0}
+  th.sortable{cursor:pointer;user-select:none}
+  th.sortable:hover{color:var(--text)}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:hover td{background:#121f36}
+  .arrow{color:var(--teal);margin-left:4px}
+  footer{margin-top:30px;border-top:1px solid var(--line);padding-top:16px;color:var(--muted);font-size:13px}
+  footer h2{font-size:15px;color:var(--text)}
+  footer ul{margin:8px 0 0;padding-left:20px}
+  footer li{margin:4px 0}
+  @media (max-width:760px){
+    .wrap{padding:14px 12px 32px}
+    header.top{gap:10px 16px;padding-bottom:12px}
+    h1{font-size:19px}
+    .sub{font-size:12.5px}
+    .meta{margin-left:0;text-align:left;width:100%}
+    .unitSwitch{width:100%;justify-content:space-between}
+    .kpis{grid-template-columns:1fr 1fr;gap:10px}
+    .kpi{padding:11px 12px}
+    .kpi .value{font-size:17px}
+    .kpi .sub2{font-size:11.5px}
+    .card{padding:12px}
+    table{font-size:12px;min-width:860px}
+    th,td{padding:7px 9px}
+    .toolbar{flex-wrap:wrap}
+    footer li{margin:6px 0}
+  }
+  @media (max-width:420px){.kpi .value{font-size:15px}.seg button{padding:5px 10px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Basalt Token 与功耗成本</h1>
+    <span class="sub">每小时 Token 构成 · GPU 能量积分 · 每 Token 电费（1k / 1M 可切换）</span>
+    <div class="unitSwitch"><span class="lbl">价格单位</span><div class="seg" id="unitSeg"><button type="button" data-unit="per1k">每 1k</button><button type="button" data-unit="per1m" class="active">每 1M</button></div></div>
+    <div class="meta"><div id="metaLine">加载中…</div><div id="dbStatus" class="num"></div><div id="lastUpdate" class="num"></div><div><a href="/settings" style="color:#2fbfa8">设置</a></div></div>
+  </header>
+  <div id="errorBanner" role="alert"></div>
+  <div class="kpis" id="kpis"></div>
+  <section>
+    <h2>模型原价设置</h2>
+    <p class="hint">按模型原价（元 / 每 1M Token）计算这批 Token 若按原价购买的费用，再与本地 Token 电费对比，得出节约比例。保存后立即生效，无需重启。</p>
+    <div class="priceGroups">
+      <div class="priceGroup">
+        <h3>输入与缓存</h3>
+        <p class="hint">未缓存输入首次读入时计输入价 + 缓存写入价；缓存输入命中时只计缓存价。</p>
+        <div class="priceField"><label for="priceInput">未缓存输入</label><input type="number" id="priceInput" min="0" step="any" placeholder="0"><span class="unit">元 / 1M</span></div>
+        <div class="priceField"><label for="priceCacheRead">缓存输入</label><input type="number" id="priceCacheRead" min="0" step="any" placeholder="0"><span class="unit">元 / 1M</span></div>
+        <div class="priceField"><label for="priceCacheWrite">缓存写入</label><input type="number" id="priceCacheWrite" min="0" step="any" placeholder="0"><span class="unit">元 / 1M</span></div>
+      </div>
+      <div class="priceGroup">
+        <h3>输出</h3>
+        <p class="hint">生成输出 Token 计输出价。</p>
+        <div class="priceField"><label for="priceOutput">输出</label><input type="number" id="priceOutput" min="0" step="any" placeholder="0"><span class="unit">元 / 1M</span></div>
+      </div>
+    </div>
+    <div class="priceActions"><button type="button" id="savePrices">保存原价</button><span id="priceStatus">尚未设置原价</span></div>
+  </section>
+  <section>
+    <h2>每小时图表</h2>
+    <p class="hint">数据每 15 秒自动刷新；图表基于 /api/hourly.json 的小时桶。</p>
+    <div class="card" style="margin-bottom:14px">
+      <h3>Token 构成（堆叠柱）</h3>
+      <p class="hint">输入 = 未缓存输入 + 缓存输入；柱高为总 Token（Prompt + 输出）。</p>
+      <div class="legend">
+        <span class="static"><span class="sw" style="background:#8494b3"></span>缓存输入</span>
+        <span class="static"><span class="sw" style="background:#2fbfa8"></span>未缓存输入</span>
+        <span class="static"><span class="sw" style="background:#e8a83e"></span>输出</span>
+      </div>
+      <div class="chart" id="chartStacked"></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h3>功率与能量</h3>
+        <p class="hint">柱为该小时能量 Wh（左轴）；折线为平均功率 W（右轴）。</p>
+        <div class="chart" id="chartPower"></div>
+      </div>
+      <div class="card">
+        <h3 id="costChartTitle">每 1M Token 成本（元）</h3>
+        <p class="hint">点击图例开关曲线；缺省小时不连线。单位可切换（每 1k / 每 1M）。四条曲线：缓存输入、未缓存输入、输出、总。</p>
+        <div class="legend" id="costLegend"></div>
+        <div class="chart" id="chartCost"></div>
+      </div>
+    </div>
+  </section>
+  <section>
+    <h2>每小时明细</h2>
+    <div class="toolbar">
+      <label for="dateFilter">按日期筛选：</label>
+      <input type="date" id="dateFilter">
+      <button type="button" id="clearDate">清除筛选</button>
+      <span class="hint" id="hourlyCount" style="margin:0"></span>
+    </div>
+    <div class="tablewrap"><table id="hourlyTable">
+      <thead><tr>
+        <th class="sortable" data-key="hour">小时</th>
+        <th class="sortable" data-key="requests">请求</th>
+        <th class="sortable" data-key="prompt_tokens">Prompt</th>
+        <th class="sortable" data-key="reused_tokens">缓存输入</th>
+        <th class="sortable" data-key="new_read_tokens">未缓存输入</th>
+        <th class="sortable" data-key="output_tokens">输出</th>
+        <th class="sortable" data-key="total_tokens">总 Token</th>
+        <th class="sortable" data-key="energy_wh">Wh</th>
+        <th class="sortable" data-key="prefill_wh">读入 Wh</th>
+        <th class="sortable" data-key="decode_wh">生成 Wh</th>
+        <th class="sortable" data-key="idle_wh">空闲 Wh</th>
+        <th class="sortable" data-key="unattributed_wh">未分摊 Wh</th>
+        <th class="sortable" data-key="cache_wh">缓存 Wh</th>
+        <th class="sortable" data-key="new_read_wh">未缓存输入 Wh</th>
+        <th class="sortable" data-key="avg_power_w">平均功率 W</th>
+        <th class="sortable" data-key="coverage">覆盖率</th>
+        <th class="sortable" data-key="cost_yuan">电费 元</th>
+        <th class="sortable" data-key="cost_per_1k_total">每 1k 总</th>
+        <th class="sortable" data-key="cost_per_1k_cache">每 1k 缓存</th>
+        <th class="sortable" data-key="cost_per_1k_new_read">每 1k 未缓存输入</th>
+        <th class="sortable" data-key="cost_per_1k_output">每 1k 输出</th>
+        <th class="sortable" data-key="local_token_cost_yuan">本地 Token 电费 元</th>
+        <th class="sortable" data-key="baseline_yuan">原价费用 元</th>
+        <th class="sortable" data-key="savings_ratio">节约比例</th>
+      </tr></thead>
+      <tbody id="hourlyBody"></tbody>
+    </table></div>
+  </section>
+  <section>
+    <h2>每日汇总</h2>
+    <p class="hint">每日每 1k/1M 成本为加权值（当日总电费 ÷ 当日该类 Token 总数 ×1000 / ×1,000,000）；p99 为当日小时级最近秩百分位。</p>
+    <div class="tablewrap"><table id="dailyTable">
+      <thead><tr>
+        <th>日期</th><th>小时数</th><th>Prompt</th><th>缓存输入</th><th>未缓存输入</th><th>输出</th><th>总 Token</th><th>电费 元</th><th>本地 Token 电费 元</th><th>原价费用 元</th><th>节约比例</th><th>读入 Wh</th><th>生成 Wh</th><th>空闲 Wh</th><th>未分摊 Wh</th><th>缓存 Wh</th><th>未缓存输入 Wh</th>
+        <th>加权每 1k 总</th><th>加权每 1k 缓存输入</th><th>加权每 1k 未缓存输入</th><th>加权每 1k 输出</th>
+        <th>p99 每 1k 总</th><th>p99 每 1k 缓存输入</th><th>p99 每 1k 未缓存输入</th><th>p99 每 1k 输出</th>
+        <th>平均功率 W</th><th>覆盖率</th>
+      </tr></thead>
+      <tbody id="dailyBody"></tbody>
+    </table></div>
+  </section>
+  <footer>
+    <h2>口径说明</h2>
+    <ul>
+      <li><b>电价</b>：电费 = 用电量（kWh）× 电价（元/kWh）；电价取自汇总接口 price_cny_per_kwh（默认 0.83 元/kWh）。</li>
+      <li><b>能量积分</b>：梯形积分 GPU 功率；采样间隔超过 max-gap 的区间只计观测时间、不计能量——断流期间功率未知，不猜能量。</li>
+      <li><b>重启丢差分</b>：服务器重启或累计计数回退时，该区间 Token 差分丢弃并计入 resets，不计入小时 Token；能量积分不受影响。</li>
+      <li><b>分项能量分摊</b>：每个采样区间按区间起始帧的槽位状态归入读入（reading/prefill）、生成（generating/decode）、空闲（idle）或未分摊；梯形积分的能量按此累加到 Prefill/Decode/Idle/Unattributed。读入能量全部归未缓存输入——实测 prompt_ms 约 200ms 固定开销 + 未缓存输入耗时，缓存命中 3 万~11 万 token 几乎不增时，故缓存 Wh 恒 0、缓存输入每 1k 成本为 0（可调 -cache-weight）；输出只用生成阶段能量，输入只用读入能量。</li>
+      <li><b>分项价格</b>：只分三类输入/输出——缓存输入 = 缓存 Wh（默认 0）× 电价 ÷ 缓存输入 Token；未缓存输入 = 未缓存输入 Wh × 电价 ÷ 未缓存输入；输出 = 生成 Wh × 电价 ÷ 输出；总 =（读入 + 生成）Wh × 电价 ÷ 总 Token。读入能量按 token 增量分给缓存输入/未缓存输入（缓存写入计入未缓存输入价格，命中默认不收钱）；空闲与未分摊能量不计入任何分项价格（总电费仍含它们）。每 1k 再乘 1000、每 1M 再乘 1,000,000。</li>
+      <li><b>加权平均</b>：每日分项每 1k/1M 成本 = 当日该分项 Wh 合计 × 电价 ÷ 当日该类 Token 总数 ×1000 / ×1,000,000；总成本用（读入 + 生成）Wh 合计；不是各小时每 1k/1M 值的算术平均。缓存 Wh 恒为 0 时其加权价显示 0。</li>
+      <li><b>p99</b>：当日各小时对应每 1k/1M 成本（仅非缺省小时）排序后取最近秩百分位：index = ceil(0.99 × n) − 1；无数据时字段缺省。</li>
+      <li><b>模型原价与节约</b>：原价费用 = 未缓存输入 Token ×（输入价 + 缓存写入价）+ 缓存输入 Token × 缓存价 + 输出 Token × 输出价（各价为元 / 每 1M Token）。本地 Token 电费只计读入 + 生成 Wh × 电价，不含空闲与未分摊。节约金额 = 原价费用 − 本地 Token 电费；节约比例 = 1 − 本地 Token 电费 / 原价费用。未设置原价时原价费用与节约显示 “—”。</li>
+      <li><b>覆盖率</b> = integrated_s / observed_s，表示能量积分覆盖的观测时间占比。</li>
+      <li><b>缺省规则</b>：某类 Token ≤ 0 时对应每 1k 字段缺省（omitempty），前端显示 “—”。成本数值显示 6 位小数（每 1k）/4 位小数（每 1M），每 Token 成本保留 8 位小数；单位可切换，换算 每 1M = 每 1k × 1000。</li>
+    </ul>
+  </footer>
+</div>
+<script>
+var state = { hourly: [], daily: [], summary: null, sortKey: "hour", sortDir: -1, dateFilter: "", priceUnit: "per1m" };
+var COST_SERIES = [
+  { key: "cost_per_1k_cache", label: "缓存输入", color: "#8494b3" },
+  { key: "cost_per_1k_new_read", label: "未缓存输入", color: "#a78bfa" },
+  { key: "cost_per_1k_output", label: "输出", color: "#e8a83e" },
+  { key: "cost_per_1k_total", label: "总", color: "#e6ecf5" }
+];
+var costVisible = {}; COST_SERIES.forEach(function(s){ costVisible[s.key] = true; });
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function fmtInt(v){ if(v === undefined || v === null) return "—"; return Number(v).toLocaleString("en-US"); }
+function fmtFixed(v, d){ if(v === undefined || v === null || isNaN(Number(v))) return "—"; return Number(v).toFixed(d); }
+function priceFactor(){ return state.priceUnit === "per1m" ? 1000 : 1; }
+function priceUnitShort(){ return state.priceUnit === "per1m" ? "1M" : "1k"; }
+function priceUnitWord(){ return state.priceUnit === "per1m" ? "每 1M" : "每 1k"; }
+function fmtPrice(v){ if(v === undefined || v === null) return "—"; return (Number(v) * priceFactor()).toFixed(state.priceUnit === "per1m" ? 4 : 6); }
+function fmtPct(v){ if(v === undefined || v === null) return "—"; return (Number(v) * 100).toFixed(1) + "%"; }
+function fmtHour(iso){ if(!iso) return "—"; var s = String(iso); if(s.length >= 16) return s.slice(0, 10) + " " + s.slice(11, 16); return s; }
+function dateOf(iso){ return String(iso || "").slice(0, 10); }
+function fmtCompact(v){ if(v >= 1000000) return (v / 1000000).toFixed(1) + "M"; if(v >= 1000) return (v / 1000).toFixed(0) + "k"; return String(Math.round(v)); }
+function sumField(arr, key){ var t = 0; arr.forEach(function(r){ t += Number(r[key] || 0); }); return t; }
+function computeSummaryFromHourly(h){
+  var s = { hours: h.length, samples: sumField(h, "samples"), requests: sumField(h, "requests"),
+    prompt_tokens: sumField(h, "prompt_tokens"), reused_tokens: sumField(h, "reused_tokens"),
+    new_read_tokens: sumField(h, "new_read_tokens"), output_tokens: sumField(h, "output_tokens"),
+    total_tokens: sumField(h, "total_tokens"), energy_wh: sumField(h, "energy_wh"), energy_kwh: sumField(h, "energy_kwh"),
+    integrated_s: sumField(h, "integrated_s"), observed_s: sumField(h, "observed_s"),
+    gaps: sumField(h, "gaps"), resets: sumField(h, "resets"), cost_yuan: sumField(h, "cost_yuan") };
+  s.local_token_cost_yuan = sumField(h, "local_token_cost_yuan");
+  var baseSum = 0, hasBase = false; h.forEach(function(r){ if(r.baseline_yuan !== undefined && r.baseline_yuan !== null){ baseSum += Number(r.baseline_yuan); hasBase = true; } });
+  if(hasBase && baseSum > 0){ s.baseline_yuan = baseSum; s.savings_yuan = baseSum - s.local_token_cost_yuan; s.savings_ratio = 1 - s.local_token_cost_yuan / baseSum; }
+  s.avg_power_w = s.integrated_s > 0 ? s.energy_wh * 3600 / s.integrated_s : 0;
+  s.coverage = s.observed_s > 0 ? s.integrated_s / s.observed_s : 0;
+  function per1k(cost, tok){ return tok > 0 ? cost / tok * 1000 : undefined; }
+  var price = s.energy_wh > 0 ? s.cost_yuan / (s.energy_wh / 1000) : 0;
+  s.cost_per_1k_cache = per1k(sumField(h, "cache_wh") / 1000 * price, s.reused_tokens);
+  s.cost_per_1k_new_read = per1k(sumField(h, "new_read_wh") / 1000 * price, s.new_read_tokens);
+  s.cost_per_1k_output = per1k(sumField(h, "decode_wh") / 1000 * price, s.output_tokens);
+  s.cost_per_1k_total = per1k((sumField(h, "prefill_wh") + sumField(h, "decode_wh")) / 1000 * price, s.total_tokens);
+  return s;
+}
+function fetchJson(url){ return fetch(url, { cache: "no-store" }).then(function(r){ if(!r.ok) throw new Error(url + " HTTP " + r.status); return r.json(); }); }
+function loadAll(){
+  Promise.allSettled([fetchJson("/api/hourly.json"), fetchJson("/api/daily.json"), fetchJson("/api/summary.json"), fetchJson("/api/db/status.json")]).then(function(results){
+    var errs = [];
+    if(results[0].status === "fulfilled" && Array.isArray(results[0].value)) state.hourly = results[0].value; else if(results[0].status === "rejected") errs.push("小时数据加载失败");
+    if(results[1].status === "fulfilled" && Array.isArray(results[1].value)) state.daily = results[1].value; else if(results[1].status === "rejected") errs.push("每日汇总加载失败");
+    if(results[2].status === "fulfilled" && results[2].value && typeof results[2].value === "object") state.summary = results[2].value; else if(results[2].status === "rejected") errs.push("汇总加载失败");
+    if(results[3].status === "fulfilled" && results[3].value && typeof results[3].value === "object") renderDbStatus(results[3].value);
+    var banner = $("errorBanner");
+    if(errs.length){ banner.style.display = "block"; banner.textContent = "数据加载异常：" + errs.join("；") + "（已保留上次数据或显示空状态，将自动重试）"; } else { banner.style.display = "none"; }
+    $("lastUpdate").textContent = "最后更新 " + new Date().toLocaleString("zh-CN", { hour12: false });
+    renderAll();
+  });
+}
+function renderDbStatus(d){
+  if(!d.enabled){ $("dbStatus").textContent = "数据库：未启用"; return; }
+  $("dbStatus").textContent = "数据库：已启用（" + (d.db_path || "") + "） · 小时行 " + (d.hourly_rows || 0) + " · 每日行 " + (d.daily_rows || 0) + (d.last_write ? " · 最后写入 " + fmtHour(d.last_write) : "");
+}
+function renderAll(){ renderKpis(); renderCharts(); renderHourlyTable(); renderDailyTable(); }
+function renderKpis(){
+  var s = state.summary || computeSummaryFromHourly(state.hourly);
+  var sorted = state.hourly.slice().sort(function(a, b){ return String(a.hour).localeCompare(String(b.hour)); });
+  var lastHour = sorted.length ? sorted[sorted.length - 1].hour : null;
+  var latest = lastHour || s.generated_at || null;
+  if(s.generated_at) $("metaLine").innerHTML = "生成于 <b class=\"num\">" + esc(fmtHour(s.generated_at)) + "</b> · 电价 <b class=\"num\">" + esc(fmtFixed(s.price_cny_per_kwh, 2)) + " 元/kWh</b>";
+  else $("metaLine").textContent = "暂无生成时间";
+  var perTok = (s.cost_per_1k_total === undefined || s.cost_per_1k_total === null) ? "—" : (Number(s.cost_per_1k_total) / 1000).toFixed(8) + " 元/token";
+  var cards = [
+    { label: "总 Token", value: fmtInt(s.total_tokens), cls: "", sub: "输入 " + fmtInt(s.prompt_tokens) + " · 输出 " + fmtInt(s.output_tokens) },
+    { label: "用电量", value: fmtFixed(s.energy_kwh, 4) + " kWh", cls: "", sub: fmtFixed(s.energy_wh, 4) + " Wh" },
+    { label: "电费", value: fmtFixed(s.cost_yuan, 6) + " 元", cls: "", sub: "电价 " + fmtFixed(s.price_cny_per_kwh, 2) + " 元/kWh" },
+    { label: priceUnitWord() + " 总 Token 成本", value: fmtPrice(s.cost_per_1k_total) + " 元/" + priceUnitShort(), cls: "", sub: "总电费 ÷ 总 Token ×" + (state.priceUnit === "per1m" ? "1,000,000" : "1000") },
+    { label: "未缓存输入单价", value: fmtPrice(s.cost_per_1k_new_read) + " 元/" + priceUnitShort(), cls: "", sub: "未缓存输入 Wh × 电价 ÷ 未缓存输入 Token" },
+    { label: "缓存输入单价", value: fmtPrice(s.cost_per_1k_cache) + " 元/" + priceUnitShort(), cls: "", sub: "缓存 Wh × 电价 ÷ 缓存输入 Token（默认 0）" },
+    { label: "输出单价", value: fmtPrice(s.cost_per_1k_output) + " 元/" + priceUnitShort(), cls: "", sub: "生成 Wh × 电价 ÷ 输出 Token" },
+    { label: "每 Token 成本", value: perTok, cls: "", sub: "每 1k 成本 ÷ 1000" },
+    { label: "平均功率", value: fmtFixed(s.avg_power_w, 2) + " W", cls: "accent-teal", sub: "能量 ×3600 / integrated_s" },
+    { label: "覆盖率", value: fmtPct(s.coverage), cls: "", sub: fmtFixed(s.integrated_s, 1) + "s / " + fmtFixed(s.observed_s, 1) + "s · 断流 " + (s.gaps || 0) + " · 重启 " + (s.resets || 0) },
+    { label: "样本数", value: fmtInt(s.samples), cls: "", sub: "小时数 " + (s.hours || state.hourly.length) },
+    { label: "最新样本时间", value: fmtHour(latest), cls: "", sub: lastHour ? "取自最近小时桶" : "取自汇总生成时间" }
+  ];
+  if(s.baseline_yuan !== undefined && s.baseline_yuan !== null){
+    cards.push({ label: "原价费用", value: fmtFixed(s.baseline_yuan, 6) + " 元", cls: "", sub: "按模型原价计价" });
+    cards.push({ label: "本地 Token 电费", value: fmtFixed(s.local_token_cost_yuan, 6) + " 元", cls: "", sub: "只计读入 + 生成 Wh × 电价" });
+    cards.push({ label: "节约金额", value: fmtFixed(s.savings_yuan, 6) + " 元", cls: "accent-teal", sub: "原价费用 − 本地 Token 电费" });
+    cards.push({ label: "节约比例", value: fmtPct(s.savings_ratio), cls: "accent-teal", sub: "1 − 本地 Token 电费 / 原价费用" });
+  } else {
+    cards.push({ label: "节约比例", value: "—", cls: "", sub: "未设置模型原价" });
+  }
+  $("kpis").innerHTML = cards.map(function(c){
+    return "<div class=\"kpi " + c.cls + "\"><div class=\"label\">" + c.label + "</div><div class=\"value num\">" + c.value + "</div><div class=\"sub2\">" + c.sub + "</div></div>";
+  }).join("");
+}
+var AX_X0 = 56, AX_W = 692, AX_Y0 = 14, AX_H = 216, AX_VW = 760, AX_FONT = 11;
+function setChartGeom(){ if(window.innerWidth <= 760){ AX_X0 = 42; AX_W = 478; AX_VW = 530; AX_FONT = 10; } else { AX_X0 = 56; AX_W = 692; AX_VW = 760; AX_FONT = 11; } }
+setChartGeom();
+function axisTicks(maxV, fmtFn){ var parts = ["<g font-size=\"" + AX_FONT + "\" fill=\"#8b98ad\">"], i, v, y;
+  for(i = 0; i <= 4; i++){ v = maxV * i / 4; y = AX_Y0 + AX_H - AX_H * i / 4;
+    parts.push("<line x1=\"" + AX_X0 + "\" y1=\"" + y.toFixed(1) + "\" x2=\"" + (AX_X0 + AX_W) + "\" y2=\"" + y.toFixed(1) + "\" stroke=\"#1e2a42\" />");
+    parts.push("<text x=\"" + (AX_X0 - 8) + "\" y=\"" + (y + 3.5).toFixed(1) + "\" text-anchor=\"end\">" + fmtFn(v) + "</text>"); }
+  parts.push("</g>"); return parts.join(""); }
+function xLabelStep(n){ return Math.max(1, Math.ceil(n / 10)); }
+function xLabels(data){ var parts = ["<g font-size=\"" + AX_FONT + "\" fill=\"#8b98ad\">"], step = xLabelStep(data.length);
+  data.forEach(function(r, i){ if(i % step !== 0 && i !== data.length - 1) return; var x = AX_X0 + (i + 0.5) * (AX_W / data.length);
+    parts.push("<text x=\"" + x.toFixed(1) + "\" y=\"252\" text-anchor=\"middle\">" + esc(dateOf(r.hour).slice(5)) + " " + esc(String(r.hour).slice(11, 16)) + "</text>"); });
+  parts.push("</g>"); return parts.join(""); }
+function renderCharts(){
+  setChartGeom();
+  var data = state.hourly.slice().sort(function(a, b){ return String(a.hour).localeCompare(String(b.hour)); });
+  if(!data.length){
+    $("chartStacked").innerHTML = "<div class=\"empty\">暂无小时数据</div>";
+    $("chartPower").innerHTML = "<div class=\"empty\">暂无小时数据</div>";
+    $("chartCost").innerHTML = "<div class=\"empty\">暂无小时数据</div>";
+    renderCostLegend(); return;
+  }
+  renderStacked(data); renderPower(data); renderCost(data); renderCostLegend();
+}
+function renderStacked(data){
+  var maxV = 0; data.forEach(function(r){ maxV = Math.max(maxV, Number(r.total_tokens || 0)); }); if(maxV <= 0) maxV = 1;
+  var step = AX_W / data.length, bw = Math.min(30, step * 0.62), parts = ["<svg viewBox=\"0 0 " + AX_VW + " 262\" role=\"img\" aria-label=\"Token 构成堆叠柱状图\">" + axisTicks(maxV, fmtCompact)];
+  data.forEach(function(r, i){
+    var x = AX_X0 + i * step + (step - bw) / 2, base = AX_Y0 + AX_H;
+    [["缓存输入", Number(r.reused_tokens || 0), "#8494b3"], ["未缓存输入", Number(r.new_read_tokens || 0), "#2fbfa8"], ["输出", Number(r.output_tokens || 0), "#e8a83e"]].forEach(function(seg){
+      var h = AX_H * seg[1] / maxV; if(h > 0) parts.push("<rect x=\"" + x.toFixed(1) + "\" y=\"" + (base - h).toFixed(1) + "\" width=\"" + bw.toFixed(1) + "\" height=\"" + h.toFixed(1) + "\" fill=\"" + seg[2] + "\"><title>" + esc(fmtHour(r.hour)) + " · " + seg[0] + " " + fmtInt(seg[1]) + "</title></rect>"); base -= h; });
+  });
+  parts.push(xLabels(data), "</svg>"); $("chartStacked").innerHTML = parts.join("");
+}
+function renderPower(data){
+  var maxWh = 0, maxP = 0; data.forEach(function(r){ maxWh = Math.max(maxWh, Number(r.energy_wh || 0)); maxP = Math.max(maxP, Number(r.avg_power_w || 0)); });
+  if(maxWh <= 0) maxWh = 1; if(maxP <= 0) maxP = 1;
+  var step = AX_W / data.length, bw = Math.min(30, step * 0.55), parts = ["<svg viewBox=\"0 0 " + AX_VW + " 262\" role=\"img\" aria-label=\"功率与能量图\">" + axisTicks(maxWh, function(v){ return v.toFixed(1); })];
+  parts.push("<g font-size=\"" + AX_FONT + "\" fill=\"#2fbfa8\">" + [0, 1, 2, 3, 4].map(function(i){ var v = maxP * i / 4, y = AX_Y0 + AX_H - AX_H * i / 4; return "<text x=\"" + (AX_X0 + AX_W + 6) + "\" y=\"" + (y + 3.5).toFixed(1) + "\">" + v.toFixed(0) + "</text>"; }).join("") + "</g>");
+  parts.push("<text x=\"" + (AX_X0 + AX_W + 6) + "\" y=\"10\" font-size=\"" + AX_FONT + "\" fill=\"#2fbfa8\">W</text>");
+  data.forEach(function(r, i){ var x = AX_X0 + i * step + (step - bw) / 2, h = AX_H * Number(r.energy_wh || 0) / maxWh;
+    parts.push("<rect x=\"" + x.toFixed(1) + "\" y=\"" + (AX_Y0 + AX_H - h).toFixed(1) + "\" width=\"" + bw.toFixed(1) + "\" height=\"" + h.toFixed(1) + "\" fill=\"#2a3a5c\"><title>" + esc(fmtHour(r.hour)) + " · " + Number(r.energy_wh || 0).toFixed(4) + " Wh</title></rect>"); });
+  var pts = data.map(function(r, i){ return (AX_X0 + (i + 0.5) * step).toFixed(1) + "," + (AX_Y0 + AX_H - AX_H * Number(r.avg_power_w || 0) / maxP).toFixed(1); });
+  parts.push("<polyline points=\"" + pts.join(" ") + "\" fill=\"none\" stroke=\"#2fbfa8\" stroke-width=\"1.8\" />");
+  if(data.length <= 80) data.forEach(function(r, i){ var cx = AX_X0 + (i + 0.5) * step, cy = AX_Y0 + AX_H - AX_H * Number(r.avg_power_w || 0) / maxP;
+    parts.push("<circle cx=\"" + cx.toFixed(1) + "\" cy=\"" + cy.toFixed(1) + "\" r=\"2.6\" fill=\"#2fbfa8\"><title>" + esc(fmtHour(r.hour)) + " · 平均功率 " + Number(r.avg_power_w || 0).toFixed(2) + " W</title></circle>"); });
+  parts.push(xLabels(data), "</svg>"); $("chartPower").innerHTML = parts.join("");
+}
+function renderCostLegend(){
+  $("costLegend").innerHTML = COST_SERIES.map(function(s){
+    return "<button type=\"button\" data-series=\"" + s.key + "\" class=\"" + (costVisible[s.key] ? "" : "off") + "\" aria-pressed=\"" + costVisible[s.key] + "\"><span class=\"sw\" style=\"background:" + s.color + "\"></span>" + s.label + "</button>";
+  }).join("");
+  Array.prototype.forEach.call($("costLegend").querySelectorAll("button"), function(btn){
+    btn.addEventListener("click", function(){ var k = btn.getAttribute("data-series"); costVisible[k] = !costVisible[k]; renderCost(state.hourly.slice().sort(function(a, b){ return String(a.hour).localeCompare(String(b.hour)); })); renderCostLegend(); });
+  });
+}
+function renderCost(data){
+  if(!data.length){ $("chartCost").innerHTML = "<div class=\"empty\">暂无小时数据</div>"; return; }
+  var maxV = 0; data.forEach(function(r){ COST_SERIES.forEach(function(s){ if(costVisible[s.key] && r[s.key] !== undefined && r[s.key] !== null) maxV = Math.max(maxV, Number(r[s.key])); }); });
+  if(maxV <= 0) maxV = 1;
+  var parts = ["<svg viewBox=\"0 0 " + AX_VW + " 262\" role=\"img\" aria-label=\"" + priceUnitWord() + " Token 成本折线图\">" + axisTicks(maxV, function(v){ return (v * priceFactor()).toFixed(state.priceUnit === "per1m" ? 4 : 6); })];
+  COST_SERIES.forEach(function(s){ if(!costVisible[s.key]) return; var seg = [], flush = function(){ if(seg.length > 1) parts.push("<polyline points=\"" + seg.join(" ") + "\" fill=\"none\" stroke=\"" + s.color + "\" stroke-width=\"1.8\" />"); seg = []; };
+    data.forEach(function(r, i){ if(r[s.key] === undefined || r[s.key] === null){ flush(); return; }
+      seg.push((AX_X0 + (i + 0.5) * (AX_W / data.length)).toFixed(1) + "," + (AX_Y0 + AX_H - AX_H * Number(r[s.key]) / maxV).toFixed(1)); }); flush();
+    data.forEach(function(r, i){ if(!costVisible[s.key] || r[s.key] === undefined || r[s.key] === null) return; var cx = AX_X0 + (i + 0.5) * (AX_W / data.length), cy = AX_Y0 + AX_H - AX_H * Number(r[s.key]) / maxV;
+      if(data.length <= 80) parts.push("<circle cx=\"" + cx.toFixed(1) + "\" cy=\"" + cy.toFixed(1) + "\" r=\"2.4\" fill=\"" + s.color + "\"><title>" + esc(fmtHour(r.hour)) + " · " + s.label + " " + fmtPrice(r[s.key]) + " 元/" + priceUnitShort() + "</title></circle>"); });
+  });
+  parts.push(xLabels(data), "</svg>"); $("chartCost").innerHTML = parts.join("");
+}
+function compareRows(a, b){
+  var va = a[state.sortKey], vb = b[state.sortKey];
+  var ma = va === undefined || va === null, mb = vb === undefined || vb === null;
+  if(ma || mb){ if(ma && mb) return 0; return ma ? 1 : -1; }
+  var d = (typeof va === "number" && typeof vb === "number") ? va - vb : String(va).localeCompare(String(vb));
+  return d * state.sortDir;
+}
+function renderHourlyTable(){
+  var filtered = state.hourly.filter(function(r){ return !state.dateFilter || dateOf(r.hour) === state.dateFilter; });
+  var capped = filtered.slice().sort(function(a, b){ return String(b.hour).localeCompare(String(a.hour)); }).slice(0, 200);
+  capped.sort(compareRows);
+  $("hourlyCount").textContent = "共 " + state.hourly.length + " 条小时数据 · 筛选后 " + filtered.length + " 条 · 显示 " + capped.length + " 条" + (filtered.length > 200 ? "（仅显示最近 200 条）" : "");
+  var body = $("hourlyBody");
+  if(!capped.length){ body.innerHTML = "<tr><td colspan=\"25\" style=\"text-align:center;color:#8b98ad\">暂无数据" + (state.dateFilter ? "（该日期无数据）" : "") + "</td></tr>"; return; }
+  body.innerHTML = capped.map(function(r){
+    var cells = [esc(fmtHour(r.hour)), fmtInt(r.requests), fmtInt(r.prompt_tokens), fmtInt(r.reused_tokens), fmtInt(r.new_read_tokens), fmtInt(r.output_tokens), fmtInt(r.total_tokens), fmtFixed(r.energy_wh, 4), fmtFixed(r.prefill_wh, 4), fmtFixed(r.decode_wh, 4), fmtFixed(r.idle_wh, 4), fmtFixed(r.unattributed_wh, 4), fmtFixed(r.cache_wh, 4), fmtFixed(r.new_read_wh, 4), fmtFixed(r.avg_power_w, 2), fmtPct(r.coverage), fmtFixed(r.cost_yuan, 6), fmtPrice(r.cost_per_1k_total), fmtPrice(r.cost_per_1k_cache), fmtPrice(r.cost_per_1k_new_read), fmtPrice(r.cost_per_1k_output), fmtFixed(r.local_token_cost_yuan, 6), fmtFixed(r.baseline_yuan, 6), fmtPct(r.savings_ratio)];
+    return "<tr>" + cells.map(function(c){ return "<td class=\"num\">" + c + "</td>"; }).join("") + "</tr>";
+  }).join("");
+  Array.prototype.forEach.call($("hourlyTable").querySelectorAll("th.sortable"), function(th){
+    th.innerHTML = th.textContent.replace(/[▲▼]\s*$/, "") + ((th.getAttribute("data-key") === state.sortKey) ? "<span class=\"arrow\">" + (state.sortDir === 1 ? "▲" : "▼") + "</span>" : "");
+  });
+}
+function renderDailyTable(){
+  var rows = state.daily.slice().sort(function(a, b){ return String(b.date).localeCompare(String(a.date)); });
+  var body = $("dailyBody");
+  if(!rows.length){ body.innerHTML = "<tr><td colspan=\"29\" style=\"text-align:center;color:#8b98ad\">暂无每日数据</td></tr>"; return; }
+  body.innerHTML = rows.map(function(d){
+    var cells = [esc(d.date), fmtInt(d.hours), fmtInt(d.prompt_tokens), fmtInt(d.reused_tokens), fmtInt(d.new_read_tokens), fmtInt(d.output_tokens), fmtInt(d.total_tokens), fmtFixed(d.cost_yuan, 6), fmtFixed(d.local_token_cost_yuan, 6), fmtFixed(d.baseline_yuan, 6), fmtPct(d.savings_ratio), fmtFixed(d.prefill_wh, 4), fmtFixed(d.decode_wh, 4), fmtFixed(d.idle_wh, 4), fmtFixed(d.unattributed_wh, 4), fmtFixed(d.cache_wh, 4), fmtFixed(d.new_read_wh, 4),
+      fmtPrice(d.cost_per_1k_total), fmtPrice(d.cost_per_1k_cache), fmtPrice(d.cost_per_1k_new_read), fmtPrice(d.cost_per_1k_output),
+      fmtPrice(d.p99_cost_per_1k_total), fmtPrice(d.p99_cost_per_1k_cache), fmtPrice(d.p99_cost_per_1k_new_read), fmtPrice(d.p99_cost_per_1k_output),
+      fmtFixed(d.avg_power_w, 2), fmtPct(d.coverage)];
+    return "<tr>" + cells.map(function(c){ return "<td class=\"num\">" + c + "</td>"; }).join("") + "</tr>";
+  }).join("");
+}
+Array.prototype.forEach.call(document.querySelectorAll("#hourlyTable th.sortable"), function(th){
+  th.addEventListener("click", function(){ var key = th.getAttribute("data-key"); if(state.sortKey === key) state.sortDir = -state.sortDir; else { state.sortKey = key; state.sortDir = (key === "hour") ? -1 : 1; } renderHourlyTable(); });
+});
+$("dateFilter").addEventListener("change", function(){ state.dateFilter = $("dateFilter").value; renderHourlyTable(); });
+$("clearDate").addEventListener("click", function(){ $("dateFilter").value = ""; state.dateFilter = ""; renderHourlyTable(); });
+function updatePriceHeaders(){
+  var w = priceUnitWord();
+  var hourlyLabels = { cost_per_1k_total: w + " 总", cost_per_1k_cache: w + " 缓存输入", cost_per_1k_new_read: w + " 未缓存输入", cost_per_1k_output: w + " 输出" };
+  Array.prototype.forEach.call(document.querySelectorAll("#hourlyTable th.sortable"), function(th){ var k = th.getAttribute("data-key"); if(hourlyLabels[k]) th.textContent = hourlyLabels[k]; });
+  var dailyThs = document.querySelectorAll("#dailyTable thead th");
+  var dailyLabels = ["加权" + w + " 总", "加权" + w + " 缓存输入", "加权" + w + " 未缓存输入", "加权" + w + " 输出", "p99 " + w + " 总", "p99 " + w + " 缓存输入", "p99 " + w + " 未缓存输入", "p99 " + w + " 输出"];
+  dailyLabels.forEach(function(lbl, i){ if(dailyThs[14 + i]) dailyThs[14 + i].textContent = lbl; });
+  var t = $("costChartTitle"); if(t) t.textContent = w + " Token 成本（元）";
+}
+function setPriceUnit(u){
+  state.priceUnit = u;
+  try{ localStorage.setItem("basalt-price-unit", u); }catch(e){}
+  Array.prototype.forEach.call(document.querySelectorAll("#unitSeg button"), function(b){ var on = b.getAttribute("data-unit") === u; b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on)); });
+  updatePriceHeaders(); renderAll();
+}
+Array.prototype.forEach.call(document.querySelectorAll("#unitSeg button"), function(b){ b.addEventListener("click", function(){ setPriceUnit(b.getAttribute("data-unit")); }); });
+try{ var savedUnit = localStorage.getItem("basalt-price-unit"); if(savedUnit === "per1k" || savedUnit === "per1m") state.priceUnit = savedUnit; }catch(e){}
+Array.prototype.forEach.call(document.querySelectorAll("#unitSeg button"), function(b){ b.classList.toggle("active", b.getAttribute("data-unit") === state.priceUnit); });
+updatePriceHeaders();
+var resizeTimer; window.addEventListener("resize", function(){ clearTimeout(resizeTimer); resizeTimer = setTimeout(renderCharts, 150); });
+function setPriceField(id, v){ var el = $(id); el.value = (v && Number(v) > 0) ? String(Number(v)) : ""; }
+function loadModelPrices(){
+  fetchJson("/api/model-prices.json").then(function(p){
+    setPriceField("priceInput", p.input_per_m); setPriceField("priceCacheRead", p.cache_read_per_m); setPriceField("priceCacheWrite", p.cache_write_per_m); setPriceField("priceOutput", p.output_per_m);
+    var any = Number(p.input_per_m || 0) > 0 || Number(p.cache_read_per_m || 0) > 0 || Number(p.cache_write_per_m || 0) > 0 || Number(p.output_per_m || 0) > 0;
+    var st = $("priceStatus"); st.className = ""; st.textContent = any ? "已设置原价，报表已按原价计算节约" : "尚未设置原价";
+  }).catch(function(){ var st = $("priceStatus"); st.className = "err"; st.textContent = "原价加载失败"; });
+}
+function readPriceField(id){ var v = $(id).value.trim(); if(v === "") return 0; var n = Number(v); if(!isFinite(n) || n < 0) throw new Error("价格必须为不小于 0 的数字"); return n; }
+$("savePrices").addEventListener("click", function(){
+  var st = $("priceStatus");
+  try {
+    var payload = { input_per_m: readPriceField("priceInput"), cache_read_per_m: readPriceField("priceCacheRead"), cache_write_per_m: readPriceField("priceCacheWrite"), output_per_m: readPriceField("priceOutput") };
+    st.className = ""; st.textContent = "保存中…";
+    fetch("/api/model-prices.json", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }).then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(function(p){ st.className = ""; st.textContent = "已保存，报表将按新原价重算"; loadAll(); }).catch(function(e){ st.className = "err"; st.textContent = "保存失败：" + e.message; });
+  } catch(e){ st.className = "err"; st.textContent = e.message; }
+});
+loadModelPrices();
+loadAll();
+setInterval(loadAll, 15000);
+</script>
+</body>
+</html>

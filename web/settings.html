@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basalt 设置</title>
+<style>
+  :root{color-scheme:dark;--bg:#0b1220;--panel:#101a2e;--panel2:#0e1728;--line:#1e2a42;--line2:#263450;--text:#e6ecf5;--muted:#8b98ad;--faint:#5c6b82;--teal:#2fbfa8;--amber:#e8a83e;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.55}
+  .wrap{max-width:760px;margin:0 auto;padding:24px 20px 40px}
+  h1{font-size:22px;font-weight:650;margin:0}
+  .sub{color:var(--muted);font-size:13px;margin-top:6px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-top:18px}
+  .panel h2{font-size:15px;margin:0 0 12px}
+  .field{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+  .field label{flex:0 0 150px;color:var(--muted);font-size:13px}
+  .field input{flex:1 1 auto;min-width:0;background:var(--panel2);border:1px solid var(--line2);color:var(--text);border-radius:7px;padding:7px 10px;font-size:13px;font-family:ui-monospace,Consolas,monospace}
+  .field .note{flex:0 0 auto;color:var(--faint);font-size:12px}
+  .check{display:flex;align-items:center;gap:10px}
+  .check input{width:18px;height:18px;accent-color:var(--teal)}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+  button{background:var(--panel2);border:1px solid var(--line2);color:var(--text);border-radius:8px;padding:8px 16px;font-size:13px;cursor:pointer}
+  button.primary{border-color:var(--teal);color:var(--teal)}
+  button:hover{border-color:var(--teal)}
+  #msg{margin-top:14px;font-size:13px;color:var(--muted)}
+  #msg.err{color:#f0b8a0}
+  a{color:var(--teal)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Basalt 成本统计 · 设置</h1>
+  <p class="sub">配置保存在本地 <span class="num">data/settings.json</span>。改动保存后需「重启服务」才生效（开机自除外，即时生效）。<a href="/">返回报表</a></p>
+  <div class="panel">
+    <h2>采集源</h2>
+    <div class="field"><label for="f-url">Basalt 服务器地址</label><input id="f-url" placeholder="http://<basalt-host>:8088"><span class="note">采集 api/state/stream 的地址</span></div>
+    <div class="field"><label for="f-key">API 密钥</label><input id="f-key" type="password" placeholder="（可选，留空不校验）"></div>
+  </div>
+  <div class="panel">
+    <h2>报表服务</h2>
+    <div class="field"><label for="f-serve">监听地址</label><input id="f-serve" placeholder="0.0.0.0:8089"><span class="note">报表页面的地址</span></div>
+    <div class="field"><label for="f-price">电价（元/kWh）</label><input id="f-price" type="number" step="0.01" min="0"></div>
+    <div class="field"><label for="f-cache">缓存权重</label><input id="f-cache" type="number" step="0.1" min="0"><span class="note">0 = 缓存命中不分摊读入能量</span></div>
+    <div class="field"><label for="f-extra">额外功率（W）</label><input id="f-extra" type="number" step="1" min="0"><span class="note">CPU/PSU 估算，计入总功率</span></div>
+    <div class="field"><label for="f-gap">最大间隔（秒）</label><input id="f-gap" type="number" step="1" min="1"><span class="note">超过则不积分能量</span></div>
+    <div class="field"><label for="f-flush">刷新间隔（秒）</label><input id="f-flush" type="number" step="1" min="1"><span class="note">报表重写频率</span></div>
+    <div class="field"><label for="f-tz">时区</label><input id="f-tz" placeholder="Asia/Shanghai"></div>
+  </div>
+  <div class="panel">
+    <h2>开机自启</h2>
+    <div class="check"><input id="f-autostart" type="checkbox"><label for="f-autostart">登录 Windows 时自动启动（托盘拉起采集服务）</label></div>
+    <p class="sub">即时生效，不需要重启。</p>
+  </div>
+  <div class="actions">
+    <button id="saveBtn" class="primary">保存设置</button>
+    <button id="saveRestartBtn">保存并重启</button>
+  </div>
+  <p id="msg"></p>
+</div>
+<script>
+var $ = function(id){ return document.getElementById(id); };
+function setMsg(text, err){ var m = $("msg"); m.textContent = text; m.className = err ? "err" : ""; }
+function loadSettings(){
+  fetch("/api/settings.json").then(function(r){ return r.json(); }).then(function(d){
+    var s = d.stored && d.stored.url ? d.stored : d.running;
+    $("f-url").value = s.url || "";
+    $("f-key").value = s.key || "";
+    $("f-serve").value = s.serve || "";
+    $("f-price").value = s.price;
+    $("f-cache").value = s.cache_weight;
+    $("f-extra").value = s.extra_power_w;
+    $("f-gap").value = s.max_gap_seconds;
+    $("f-flush").value = s.flush_every_seconds;
+    $("f-tz").value = s.tz || "";
+    $("f-autostart").checked = !!d.autostart;
+  }).catch(function(e){ setMsg("读取设置失败：" + e, true); });
+}
+function collect(){
+  return {
+    url: $("f-url").value.trim(),
+    key: $("f-key").value,
+    serve: $("f-serve").value.trim(),
+    price: parseFloat($("f-price").value),
+    cache_weight: parseFloat($("f-cache").value),
+    extra_power_w: parseFloat($("f-extra").value),
+    max_gap_seconds: parseInt($("f-gap").value, 10),
+    flush_every_seconds: parseInt($("f-flush").value, 10),
+    tz: $("f-tz").value.trim()
+  };
+}
+function saveSettings(thenRestart){
+  fetch("/api/settings.json", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(collect()) })
+    .then(function(r){ return r.json().then(function(d){ if(!r.ok) throw new Error(d || r.statusText); return d; }); })
+    .then(function(){
+      if(!thenRestart){ setMsg("已保存。重启服务后生效（托盘菜单「重启服务」，或点「保存并重启」）。"); return; }
+      setMsg("已保存，正在重启服务……");
+      fetch("/api/restart", { method: "POST" }).catch(function(){});
+      setTimeout(function(){ setMsg("服务已重启，新设置生效。"); }, 3000);
+    })
+    .catch(function(e){ setMsg("保存失败：" + e.message, true); });
+}
+$("saveBtn").addEventListener("click", function(){ saveSettings(false); });
+$("saveRestartBtn").addEventListener("click", function(){ saveSettings(true); });
+$("f-autostart").addEventListener("change", function(){
+  fetch("/api/autostart.json", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: $("f-autostart").checked }) })
+    .then(function(r){ return r.json().then(function(d){ if(!r.ok) throw new Error(d || r.statusText); return d; }); })
+    .then(function(){ setMsg($("f-autostart").checked ? "开机自启已开启。" : "开机自启已关闭。"); })
+    .catch(function(e){ setMsg("自启切换失败：" + e.message, true); $("f-autostart").checked = !$("f-autostart").checked; });
+});
+loadSettings();
+</script>
+</body>
+</html>

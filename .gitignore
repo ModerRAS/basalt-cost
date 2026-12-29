@@ -1,0 +1,15 @@
+# build artifacts
+*.exe
+*.dll
+*.so
+
+# runtime data (samples, reports, db, local settings)
+data/
+settings.json
+model-prices.json
+*.db
+*.tmp
+
+# editors / OS
+.DS_Store
+Thumbs.db
